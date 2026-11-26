@@ -67,8 +67,8 @@ struct GGYGO_API FGGYGOComboStep
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
 	EGGYGOActionInterruptionMode MovementInterruptionMode = EGGYGOActionInterruptionMode::Disabled;
 	/** 移动打断的原生 Montage Notify 名；Disabled 必须为 None，AuthoredNotify 必须与攻击点不同名。
-	 *  作者时间必须等于当前 Montage 按 EndSection 名解析的 Section::GetTime（Main 真实末端）；
-	 *  原生触发可按 TriggerTimeOffset 提前，但只有原实例真实位置到达该末端后才开门。 */
+	 *  作者时间位于当前 Montage 的 Main 范围内，可取 EndSection 起点；
+	 *  原生触发可按 TriggerTimeOffset 提前，但只有原实例真实位置到达该作者时间后才开门。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
 	FName MovementInterruptionNotifyName = NAME_None;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo", meta = (ClampMin = "0.01"))

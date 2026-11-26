@@ -1426,7 +1426,14 @@ bool FGGYGOPlayerComboMovementPointConfigurationTest::RunTest(const FString& Par
 	MovementPoint->Link(Fixture.Montage, MainEnd * 0.75f);
 	MovementPoint->RefreshTriggerOffset(Fixture.Montage->CalculateOffsetForNotify(MovementPoint->GetTime()));
 	static_cast<UAnimSequenceBase*>(Fixture.Montage)->RefreshCacheData();
-	TestFalse(TEXT("移动作者点提前于真实 Main 末端必须拒绝"), Fixture.Ability->ValidateComboConfiguration(Error));
+	TestTrue(TEXT("Main 内的独立移动点按作者时间接受"), Fixture.Ability->ValidateComboConfiguration(Error));
+	MovementPoint = Fixture.FindAuthoredPointForTest(Step.MovementInterruptionNotifyName);
+	if (!TestNotNull(TEXT("主段内移动点保持"), MovementPoint)) { return false; }
+	const float InRecovery = (MainEnd + Fixture.Montage->GetPlayLength()) * 0.5f;
+	MovementPoint->Link(Fixture.Montage, InRecovery);
+	MovementPoint->RefreshTriggerOffset(Fixture.Montage->CalculateOffsetForNotify(InRecovery));
+	static_cast<UAnimSequenceBase*>(Fixture.Montage)->RefreshCacheData();
+	TestFalse(TEXT("End 段内的通知不能充当 Main 的移动点"), Fixture.Ability->ValidateComboConfiguration(Error));
 	// RefreshCacheData 可排序 Notifies；重新按名字取元素，不能沿排序前的数组地址改另一个点。
 	MovementPoint = Fixture.FindAuthoredPointForTest(Step.MovementInterruptionNotifyName);
 	if (!TestNotNull(TEXT("排序后仍按名字定位移动点"), MovementPoint)) { return false; }

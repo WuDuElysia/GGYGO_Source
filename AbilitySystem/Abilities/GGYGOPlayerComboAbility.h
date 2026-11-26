@@ -97,7 +97,7 @@ public:
 	/** 当前段攻击接续门是否已由其原实例作者点打开。 */
 	UFUNCTION(BlueprintPure, Category = "GGYGO|Combo")
 	bool IsAttackContinuationOpen() const;
-	/** 当前段移动打断门是否已由其原实例作者点及 Main 真实末端打开。 */
+	/** 当前段移动打断门是否已由其原实例作者点及该点时间打开。 */
 	UFUNCTION(BlueprintPure, Category = "GGYGO|Combo")
 	bool IsMovementInterruptionOpen() const;
 	bool ValidateComboConfiguration(FString& OutError) const;
@@ -155,7 +155,7 @@ protected:
 	void HandleMontageNotify(const TSharedPtr<FStepMotionResources>& Resource, const FGGYGOMontageNotifyFact& Fact);
 	/** 只开攻击接续门；不查询、订阅或取消 CMC 移动。 */
 	void OpenAttackContinuation(const TSharedPtr<FStepMotionResources>& Resource);
-	/** 以移动点原实例实时快照判定开门；位置未达作者 Main 末端时保留 Pending 并返回。 */
+	/** 以移动点原实例实时快照判定开门；位置未达该通知作者时间时保留 Pending 并返回。 */
 	void TryOpenMovementInterruption(const TSharedPtr<FStepMotionResources>& Resource);
 	/** 移动门已开后的唯一 CMC 消费：原认证 Intent 重查→Cancel→返栈复核→GA End。 */
 	void BeginMovementInterruption(const TSharedPtr<FStepMotionResources>& Resource);

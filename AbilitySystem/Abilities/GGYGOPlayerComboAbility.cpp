@@ -143,10 +143,11 @@ namespace
 
 	/** 当前 Montage 的 Main 真实末端：按本段 EndSection 名解析的原生 CompositeSection::GetTime()。
 	 *  不从 source 段、帧或容差推导；原 source 绑定只作一致性佐证，Main/End 区间声明与之不一致时拒绝。 */
-	bool ResolveMainEndFloor(const FGGYGOComboStep& Step, const FGGYGOActionMotionSourceBinding& Source,
-		float& OutFloorPosition, FString& OutError)
+	bool ResolveMainInterval(const FGGYGOComboStep& Step, const FGGYGOActionMotionSourceBinding& Source,
+		float& OutMainStart, float& OutMainEnd, FString& OutError)
 	{
-		OutFloorPosition = 0.0f;
+		OutMainStart = 0.0f;
+		OutMainEnd = 0.0f;
 		OutError.Reset();
 		const UAnimMontage* const Montage = Step.Montage;
 		if (!Montage || Source.Montage.Get() != Montage)
@@ -186,12 +187,12 @@ namespace
 				MainStart, EndStart);
 			return false;
 		}
-		OutFloorPosition = EndStart;
+		OutMainStart = MainStart;
+		OutMainEnd = EndStart;
 		return true;
 	}
 
-	/** 移动打断点的静态声明核对；开门下限为 ResolveMainEndFloor 读出的当前 Montage Main 真实末端。
-	 *  原 Task 认证 stock BranchingPoint 声明；作者时间必须精确等于 Main 末端，合法 OffsetBefore 不提前开门。 */
+	/** 移动点由原 Task 认证。主段内的作者时间决定开门下限，包含 Main 与 End 的交界点。 */
 	bool ResolveStepMovementInterruption(const FGGYGOComboStep& Step, const FGGYGOActionMotionSourceBinding& Source,
 		FGGYGOMontageNotifyDeclaration& OutDeclaration, float& OutFloorPosition, FString& OutError)
 	{
@@ -222,22 +223,21 @@ namespace
 			OutError = TEXT("移动打断点必须与攻击接续点不同名；一个名字不能同时授予两种权限。");
 			return false;
 		}
-		float MainEndFloor = 0.0f;
-		if (!ResolveMainEndFloor(Step, Source, MainEndFloor, OutError)) { return false; }
+		float MainStart = 0.0f;
+		float MainEnd = 0.0f;
+		if (!ResolveMainInterval(Step, Source, MainStart, MainEnd, OutError)) { return false; }
 		FGGYGOMontageNotifyDeclaration Declaration;
 		if (!UGGYGOAbilityTask_PlayMontageAndWaitForEvent::ResolveOriginalMontageNotifyDeclaration(
 			Step.Montage, Step.MovementInterruptionNotifyName, Declaration, OutError)) { return false; }
-		if (Declaration.AuthoredPositionSeconds != MainEndFloor
-			|| Declaration.TriggerPositionSeconds < Source.MontageStartSeconds
-			|| Declaration.TriggerPositionSeconds > MainEndFloor)
+		if (!FMath::IsWithinInclusive(Declaration.AuthoredPositionSeconds, MainStart, MainEnd)
+			|| !FMath::IsWithinInclusive(Declaration.TriggerPositionSeconds, MainStart, MainEnd))
 		{
-			OutError = FString::Printf(TEXT("移动点作者时间 %.9g 必须精确等于当前 Montage Main 末端 %.9g，实际 trigger %.9g 必须在原 Main 范围 [%.9g,%.9g] 内。"),
-				Declaration.AuthoredPositionSeconds, MainEndFloor, Declaration.TriggerPositionSeconds,
-				Source.MontageStartSeconds, MainEndFloor);
+			OutError = FString::Printf(TEXT("移动点作者时间 %.9g 和实际 trigger %.9g 必须在当前 Montage Main 范围 [%.9g,%.9g] 内。"),
+				Declaration.AuthoredPositionSeconds, Declaration.TriggerPositionSeconds, MainStart, MainEnd);
 			return false;
 		}
 		OutDeclaration = Declaration;
-		OutFloorPosition = MainEndFloor;
+		OutFloorPosition = Declaration.AuthoredPositionSeconds;
 		return true;
 	}
 
@@ -1429,7 +1429,7 @@ void UGGYGOPlayerComboAbility::TryOpenMovementInterruption(const TSharedPtr<FSte
 		FailStepMotion(Resource, FString::Printf(TEXT("Original movement point live snapshot is required: %s"), *Error));
 		return;
 	}
-	// 原生触发可按 TriggerTimeOffset 早于作者时间且仍处 Main；只有原实例真实位置到达 Main 末端才开门。
+	// 原生触发可按 TriggerTimeOffset 早于作者时间且仍处 Main；只有原实例真实位置到达该移动通知的作者时间才开门。
 	if (LivePosition < Resource->MovementGate.OpenFloorPosition) { return; }
 	Resource->MovementGate.bOpen = true;
 	Resource->MovementGate.PendingInstanceId = INDEX_NONE;
