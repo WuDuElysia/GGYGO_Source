@@ -375,7 +375,8 @@ bool UGGYGOGameplayCueNotify_HitImpact::OnExecute_Implementation(AActor* Target,
 			WorldSnapshot.Get(),
 			ImpactEffect.Get(),
 			ImpactLocation,
-			ImpactRotation);
+			ImpactRotation, FVector::OneVector, /*bAutoDestroy=*/true, /*bAutoActivate=*/true,
+			ENCPoolMethod::AutoRelease);
 	}
 	if (!HasLiveFeedbackInputs()) { return false; }
 	if (ImpactSound.IsValid())
