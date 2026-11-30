@@ -193,6 +193,8 @@ struct GGYGO_API FGGYGOMontageWindowDeclaration
 	bool bQueued = false;
 	UPROPERTY(BlueprintReadOnly, Category = "Ability|Tasks")
 	bool bNoMergeOnConcurrentPlay = false;
+	/** 此条目在原 Montage 上引用的只读通知。 */
+	const UAnimNotifyState* GetSourceNotify() const { return NativeNotify.Get(); }
 	/** 原作者条目的值身份，不证明当前播放或工作资格。 */
 	bool HasSameWindow(const FGGYGOMontageWindowDeclaration& Other) const
 	{
