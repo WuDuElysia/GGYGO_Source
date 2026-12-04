@@ -443,6 +443,7 @@ bool UGGYGOCharacterRenderComponent::UpdateOutline(USkeletalMeshComponent* Mesh)
 			return false;
 		}
 		Instance->SetScalarParameterValue(TEXT("OutlineWidth"), OutlineWidth);
+		Instance->SetScalarParameterValue(TEXT("OutlineSlotIndex"), Index);
 		const FGGYGOCharacterRenderSlot* Slot = MaterialSlots.FindByPredicate(
 			[&](const FGGYGOCharacterRenderSlot& Entry) { return Entry.SlotName == Slots[Index]; });
 		const UMaterialInstanceDynamic* Surface = Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(Index));
