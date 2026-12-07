@@ -6,6 +6,7 @@
 #include "Character/Components/GGYGOCharacterMovementComponent.h"
 #include "Character/Data/GGYGOLocomotionSteeringTypes.h"
 #include "GameFramework/Character.h"
+#include "Animation/AnimMontage.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(GGYGOCameraMode_ThirdPerson)
 
@@ -22,6 +23,9 @@ UGGYGOCameraMode_ThirdPerson::UGGYGOCameraMode_ThirdPerson()
 void UGGYGOCameraMode_ThirdPerson::OnActivation()
 {
 	Super::OnActivation();
+	LastFollowPivot.Reset();
+	FollowOffset = FVector2D::ZeroVector;
+	FollowVelocity = FVector2D::ZeroVector;
 	ResetSteeringPresentation();
 }
 
@@ -59,6 +63,21 @@ FGGYGOCameraEvaluationResult UGGYGOCameraMode_ThirdPerson::ValidateModeConfigura
 	if (!FMath::IsFinite(TargetOffset.Z))
 	{
 		return FGGYGOCameraEvaluationResult::Failure(this, TEXT("TargetOffset.Z"), TEXT("non-finite"));
+	}
+	if (!LagMontages.IsEmpty())
+	{
+		if (!FMath::IsFinite(FollowSmoothingTime) || FollowSmoothingTime <= 0.0f)
+		{
+			return FGGYGOCameraEvaluationResult::Failure(this, TEXT("FollowSmoothingTime"), TEXT("requires-positive-finite-duration"));
+		}
+		if (!FMath::IsFinite(MaxFollowDistance) || MaxFollowDistance <= 0.0f)
+		{
+			return FGGYGOCameraEvaluationResult::Failure(this, TEXT("MaxFollowDistance"), TEXT("requires-positive-finite-distance"));
+		}
+		if (LagMontages.ContainsByPredicate([](const auto& Montage) { return Montage.IsNull(); }))
+		{
+			return FGGYGOCameraEvaluationResult::Failure(this, TEXT("LagMontages"), TEXT("empty-montage-reference"));
+		}
 	}
 	if (bEnableWalkRunSteeringOffset)
 	{
@@ -283,6 +302,32 @@ FGGYGOCameraEvaluationResult UGGYGOCameraMode_ThirdPerson::UpdateSteeringFromMov
 	return UpdateSteeringPresentation(DeltaTime, LateralTarget);
 }
 
+FVector UGGYGOCameraMode_ThirdPerson::GetHorizontalFollowOffset(float DeltaTime, const FVector& PivotLocation)
+{
+	if (LagMontages.IsEmpty())
+	{
+		return FVector::ZeroVector;
+	}
+
+	const FVector2D Pivot(PivotLocation);
+	const FVector2D Travel = LastFollowPivot.IsSet() ? Pivot - LastFollowPivot.GetValue() : FVector2D::ZeroVector;
+	LastFollowPivot = Pivot;
+	const ACharacter* Character = Cast<ACharacter>(GetTargetActor());
+	const UAnimMontage* ActiveMontage = Character ? Character->GetCurrentMontage() : nullptr;
+	const bool bAccumulate = ActiveMontage && LagMontages.ContainsByPredicate(
+		[ActiveMontage](const auto& Montage) { return Montage.Get() == ActiveMontage; });
+
+	// 在水平枢轴的相对空间内追赶。招式移动留下偏差，普通移动只携带已有弹簧余量。
+	if (bAccumulate)
+	{
+		FollowOffset -= Travel;
+	}
+	FMath::CriticallyDampedSmoothing(FollowOffset, FollowVelocity, FVector2D::ZeroVector,
+		FVector2D::ZeroVector, DeltaTime, FollowSmoothingTime);
+	FollowOffset = FollowOffset.GetClampedToMaxSize(MaxFollowDistance);
+	return FVector(FollowOffset, 0.0);
+}
+
 FGGYGOCameraEvaluationResult UGGYGOCameraMode_ThirdPerson::UpdateView(float DeltaTime)
 {
 	const FVector PivotLocation = GetPivotLocation();
@@ -304,7 +349,7 @@ FGGYGOCameraEvaluationResult UGGYGOCameraMode_ThirdPerson::UpdateView(float Delt
 	FVector ComposedTargetOffset = TargetOffset;
 	ComposedTargetOffset.Y += SteeringLateralOffset;
 	const FVector DesiredOffset = PivotRotation.RotateVector(ComposedTargetOffset);
-	const FVector DesiredLocation = PivotLocation + DesiredOffset;
+	const FVector DesiredLocation = PivotLocation + DesiredOffset + GetHorizontalFollowOffset(DeltaTime, PivotLocation);
 	View.Location = DesiredLocation;
 
 	CameraPenetrationRequest.bEnabled = bPreventPenetration;

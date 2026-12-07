@@ -16,6 +16,7 @@
 
 #include "GGYGOCameraMode_ThirdPerson.generated.h"
 
+class UAnimMontage;
 class UGGYGOCharacterMovementComponent;
 
 UCLASS(Blueprintable)
@@ -38,6 +39,18 @@ protected:
 		const FRotator& CameraRotation, float& OutLateralTarget) const;
 	FGGYGOCameraEvaluationResult UpdateSteeringPresentation(float DeltaTime, float LateralTarget);
 	void ResetSteeringPresentation();
+
+	/** 这些 Montage 播放时，水平镜头枢轴随角色实际位移滞后；空列表保持直接跟随。 */
+	UPROPERTY(EditDefaultsOnly, Category = "Third Person|Follow")
+	TArray<TSoftObjectPtr<UAnimMontage>> LagMontages;
+
+	/** 临界阻尼弹簧的平滑时间。静止镜头追赶固定目标时，速度约在此时间的一半达到峰值。 */
+	UPROPERTY(EditDefaultsOnly, Category = "Third Person|Follow", meta = (ClampMin = "0.001", Units = "s"))
+	float FollowSmoothingTime = 0.25f;
+
+	/** 水平构图偏差上限，单位厘米。 */
+	UPROPERTY(EditDefaultsOnly, Category = "Third Person|Follow", meta = (ClampMin = "0.1", Units = "cm"))
+	float MaxFollowDistance = 85.0f;
 
 	/** 显式关闭时不消费 Movement 来源，也不要求转向构图配置。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Third Person|Steering")
@@ -104,6 +117,12 @@ protected:
 	float PenetrationRecoverySpeed = 4.0f;
 
 private:
+	FVector GetHorizontalFollowOffset(float DeltaTime, const FVector& PivotLocation);
+	/** 当前镜头模式连续观察到的上次水平枢轴，以及尚待回收的构图偏差。 */
+	TOptional<FVector2D> LastFollowPivot;
+	FVector2D FollowOffset = FVector2D::ZeroVector;
+	FVector2D FollowVelocity = FVector2D::ZeroVector;
+
 	FGGYGOCameraEvaluationResult UpdateSteeringFromMovement(float DeltaTime, const FRotator& CameraRotation);
 	FGGYGOCameraEvaluationResult SteeringResponseFailure(const TCHAR* Reason) const;
 	/** 只记原来源身份以清理展示量，不认证或推进 Movement 的代次。 */
