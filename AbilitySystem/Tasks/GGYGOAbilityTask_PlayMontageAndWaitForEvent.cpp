@@ -209,7 +209,7 @@ FDelegateHandle UGGYGOAbilityTask_PlayMontageAndWaitForEvent::RegisterNativeCall
 	}
 	else if (NativeCallbackRegistration.IsValid()) { Reason = TEXT("a native callback package is already registered"); }
 	else if (!Callbacks.OnCompleted.IsBound() && !Callbacks.OnBlendOut.IsBound()
-		&& !Callbacks.OnInterrupted.IsBound() && !Callbacks.OnCancelled.IsBound()
+		&& !Callbacks.OnInterrupted.IsBound() && !Callbacks.OnInterruptedAfterNaturalBlendOut.IsBound() && !Callbacks.OnCancelled.IsBound()
 		&& !Callbacks.EventReceived.IsBound() && !Callbacks.SectionReceived.IsBound()
 		&& !Callbacks.NotifyReceived.IsBound() && !Callbacks.WindowReceived.IsBound() && !Callbacks.OnFailed.IsBound())
 	{
@@ -1327,6 +1327,7 @@ void UGGYGOAbilityTask_PlayMontageAndWaitForEvent::OnMontageBlendingOut(UAnimMon
 {
 	if (bEndingTask || bCancellationRequested || bPoseFailureRequested || bBlendingOut || Montage != MontageToPlay) { return; }
 	bBlendingOut = true;
+	bAwaitingNaturalBlendEnd = !bInterrupted;
 	const TWeakObjectPtr<UGGYGOAbilityTask_PlayMontageAndWaitForEvent> OriginalTask(this);
 	const FGGYGOAbilityMontagePlayback Playback = OriginalPlayback;
 	const TWeakObjectPtr<UAbilitySystemComponent> OriginalASC = ActivatedASC;
@@ -1366,8 +1367,15 @@ void UGGYGOAbilityTask_PlayMontageAndWaitForEvent::OnMontageEnded(UAnimMontage* 
 	if (bEndingTask || bCancellationRequested || bPoseFailureRequested || Montage != MontageToPlay) { return; }
 	const TWeakObjectPtr<UGGYGOAbilityTask_PlayMontageAndWaitForEvent> OriginalTask(this);
 	ReleaseRootMotionScaleLease();
-	// Dispatch authenticates the original Ended fact, not current ASC ownership or an active instance.
-	if (!bInterrupted)
+	// 原生同组替换可能只改变最终 Ended 的中断标记，不会再发一次混出。
+	const bool bInterruptedAfterNaturalBlend = bInterrupted && bAwaitingNaturalBlendEnd;
+	bAwaitingNaturalBlendEnd = false;
+	if (bInterruptedAfterNaturalBlend && CanDispatchOriginalInstanceFact(OriginalPlayback.Guard))
+	{
+		const auto Registration = NativeCallbackRegistration;
+		if (Registration) { Registration->Callbacks.OnInterruptedAfterNaturalBlendOut.ExecuteIfBound(); }
+	}
+	else if (!bInterrupted)
 	{
 		DispatchOriginalCallback(ENativeCallback::Completed, FGameplayTag(), FGameplayEventData());
 	}

@@ -305,6 +305,8 @@ public:
 		FGGYGOPlayMontageAndWaitForEventDelegate OnCompleted;
 		FGGYGOPlayMontageAndWaitForEventDelegate OnBlendOut;
 		FGGYGOPlayMontageAndWaitForEventDelegate OnInterrupted;
+		/** 仅原自然混出被后继改为中断结束时通知一次。 */
+		FSimpleDelegate OnInterruptedAfterNaturalBlendOut;
 		FGGYGOPlayMontageAndWaitForEventDelegate OnCancelled;
 		FGGYGOPlayMontageAndWaitForEventDelegate EventReceived;
 		FGGYGOMontageSectionFactDelegate SectionReceived;
@@ -579,6 +581,7 @@ private:
 	int32 MontageInstanceId = INDEX_NONE;
 	bool bEndingTask = false;
 	bool bBlendingOut = false;
+	bool bAwaitingNaturalBlendEnd = false;
 	/** 本 Task 的取消通知只执行一次，阻止 native/BP 回调重入重复释放/广播。 */
 	bool bCancellationRequested = false;
 	/** Terminal delivery guard only; Animation owns the pose contract and its failure state. */
