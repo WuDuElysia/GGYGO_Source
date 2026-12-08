@@ -4535,6 +4535,14 @@ void UGGYGOCharacterMovementComponent::PhysicsRotation(float DeltaTime)
 		bLocomotionSteeringIntervalExcluded = true;
 		return;
 	}
+	// 曲线驱动拒绝无来源的地面平移。原地面向 Controller 只使用原生角速度，不需要平移动画来源。
+	if (ShouldRejectUnownedCurveGroundLocomotion() && bUseControllerDesiredRotation && !bOrientRotationToMovement
+		&& CharacterOwner && !CharacterOwner->bUseControllerRotationYaw && !IsMovementInputRequestBlocked()
+		&& !HasGroundMovementRequest(false, GetUnsupportedGroundRootMotionSource()) && !HasPendingLocomotionCurveSource())
+	{
+		Super::PhysicsRotation(DeltaTime);
+		return;
+	}
 	if (ShouldRejectUnconfiguredGroundLocomotion() || ShouldRejectMovementInputGroundLocomotion()
 		|| ShouldRejectUnownedCurveGroundLocomotion())
 	{

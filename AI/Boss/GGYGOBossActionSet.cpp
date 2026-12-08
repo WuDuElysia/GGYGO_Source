@@ -9,6 +9,18 @@
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(GGYGOBossActionSet)
 
+bool UGGYGOBossActionSet::IsOnlyActionInRange(FGameplayTag ActionTag, float Distance) const
+{
+	bool bFound = false;
+	for (const FGGYGOBossActionDefinition& Action : Actions)
+	{
+		if (Action.BaseWeight <= 0.0f || !Action.ContainsDistance(Distance)) continue;
+		if (Action.ActionTag != ActionTag) return false;
+		bFound = true;
+	}
+	return bFound;
+}
+
 bool UGGYGOBossActionSet::ValidateConfiguration(FString& OutError) const
 {
 	OutError.Reset();

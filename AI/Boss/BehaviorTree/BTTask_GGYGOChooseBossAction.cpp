@@ -77,6 +77,9 @@ EBTNodeResult::Type UBTTask_GGYGOChooseBossAction::ExecuteTask(
 
 	// ActionSet 已在 BossState 采纳 Definition 时整表校验；这里只按动作行过滤候选。
 	AActor* Target = Cast<AActor>(Blackboard->GetValueAsObject(TargetActorKey.SelectedKeyName));
+	if (ExclusiveAction.IsValid() && (!IsValid(Target) || Controller->GetCombatTarget() != Target
+		|| !ActionSet->IsOnlyActionInRange(ExclusiveAction, Avatar->GetDistanceTo(Target))))
+		return Fail();
 	FGameplayTagContainer OwnedTags;
 	ASC->GetOwnedGameplayTags(OwnedTags);
 
@@ -100,7 +103,7 @@ EBTNodeResult::Type UBTTask_GGYGOChooseBossAction::ExecuteTask(
 		{
 			const FVector ToTarget = Target->GetActorLocation() - Avatar->GetActorLocation();
 			const float Distance = ToTarget.Size();
-			if (Distance < Action.MinDistance || (Action.MaxDistance > 0.0f && Distance > Action.MaxDistance))
+			if (!Action.ContainsDistance(Distance))
 			{
 				continue;
 			}

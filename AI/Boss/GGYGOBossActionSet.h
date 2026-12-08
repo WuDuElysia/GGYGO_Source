@@ -26,6 +26,11 @@ struct FGGYGOBossActionDefinition
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = "0.0"))
 	float MinDistance = 0.0f;
 
+	bool ContainsDistance(float Distance) const
+	{
+		return Distance >= MinDistance && (MaxDistance == 0.0f || Distance <= MaxDistance);
+	}
+
 	/** 0 表示不限制最远距离。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = "0.0"))
 	float MaxDistance = 0.0f;
@@ -67,6 +72,9 @@ public:
 
 	/** 精确唯一匹配；重复 Tag 返回 nullptr。 */
 	const FGGYGOBossActionDefinition* FindAction(FGameplayTag ActionTag) const;
+
+	/** 只比较启用动作的距离带，不消费随机流、权重或能力准入查询。 */
+	bool IsOnlyActionInRange(FGameplayTag ActionTag, float Distance) const;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (TitleProperty = "ActionTag"))
 	TArray<FGGYGOBossActionDefinition> Actions;

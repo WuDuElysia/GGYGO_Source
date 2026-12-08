@@ -2,6 +2,7 @@
 #pragma once
 
 #include "BehaviorTree/BTTaskNode.h"
+#include "GameplayTagContainer.h"
 #include "BehaviorTree/BehaviorTreeTypes.h"
 
 #include "BTTask_GGYGOChooseBossAction.generated.h"
@@ -13,6 +14,10 @@ class GGYGO_API UBTTask_GGYGOChooseBossAction : public UBTTaskNode
 
 public:
 	UBTTask_GGYGOChooseBossAction(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+
+	/** 仅续招节点设置。其它动作也在当前距离带时返回失败，不抽签。 */
+	UPROPERTY(EditAnywhere, Category="Action", meta=(Categories="BossAction"))
+	FGameplayTag ExclusiveAction;
 
 protected:
 	virtual EBTNodeResult::Type ExecuteTask(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory) override;
