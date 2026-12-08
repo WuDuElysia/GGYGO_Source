@@ -24,6 +24,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "动作")
 	FName MotionSection;
 
+	/** 可选的原 Montage 单点。留空时只走整段自然完成。 */
+	UPROPERTY(EditDefaultsOnly, Category = "动作")
+	FName TransitionNotifyName;
+
+	/** 到达作者点时调用一次。蓝图接受时提交下一步移动意图，原动作当场交回。 */
+	UFUNCTION(BlueprintImplementableEvent, Category = "动作")
+	bool TryTakeGroundMovementTransition(UGGYGOCharacterMovementComponent* Movement);
+
 	UFUNCTION(BlueprintImplementableEvent, Category = "动作")
 	void OnGroundMovementCompleted(UGGYGOCharacterMovementComponent* Movement);
 
@@ -39,4 +47,5 @@ private:
 	void CompleteMovement(const TSharedPtr<FGGYGOMontageActionResources>& Playback);
 	void RejectMovement(const FGGYGOAbilityActivationHandle& Original, const FString& Reason);
 	TSharedPtr<FGGYGOMontageActionResources> ActivePlayback;
+	bool bTransitionPointConsumed = false;
 };

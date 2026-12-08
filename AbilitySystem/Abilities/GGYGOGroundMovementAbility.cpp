@@ -39,6 +39,7 @@ void UGGYGOGroundMovementAbility::ActivateAbilityBody(const FGGYGOAbilityActivat
 		return;
 	}
 	ActivePlayback = Playback;
+	bTransitionPointConsumed = false;
 	if (!CommitAbility(Handle, ActorInfo, ActivationInfo))
 	{
 		RequestAbilityEnd(Original, true, true);
@@ -60,6 +61,25 @@ void UGGYGOGroundMovementAbility::ActivateAbilityBody(const FGGYGOAbilityActivat
 	Playback->EffectiveRate = Task->GetEffectivePlayRate();
 	const TWeakPtr<FGGYGOMontageActionResources> WeakPlayback = Playback;
 	FTask::FNativeCallbacks Callbacks;
+	if (!TransitionNotifyName.IsNone())
+	{
+		if (!Task->ConfigureOriginalMontageNotify(TransitionNotifyName, Error))
+		{
+			RejectMovement(Original, Error);
+			return;
+		}
+		Callbacks.NotifyReceived.BindWeakLambda(this, [this, WeakPlayback, Original](const FGGYGOMontageNotifyFact& Fact)
+		{
+			const auto Source = WeakPlayback.Pin();
+			if (!Source || Source != ActivePlayback || !IsActivationCurrent(Original) || bTransitionPointConsumed
+				|| Fact.NotifyName != TransitionNotifyName || Fact.MontageInstanceId != Source->MontageInstanceId) { return; }
+			bTransitionPointConsumed = true;
+			if (!TryTakeGroundMovementTransition(Source->Movement.Get()) || !IsActivationCurrent(Original)) { return; }
+			// 明确交回步态，必须终止原曲线，不能按自然完成继续消费剩余位移。
+			Source->ReleaseMotion(EGGYGOActionMotionReleaseReason::Replaced);
+			RequestAbilityEnd(Original, true, false);
+		});
+	}
 	Callbacks.OnBlendOut.BindWeakLambda(this, [this, WeakPlayback, Original](FGameplayTag, FGameplayEventData)
 	{
 		const auto Source = WeakPlayback.Pin();
