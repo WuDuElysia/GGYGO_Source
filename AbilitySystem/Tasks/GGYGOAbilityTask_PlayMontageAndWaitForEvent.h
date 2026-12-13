@@ -333,6 +333,9 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintPure = false, Category = "Ability|Tasks")
 	bool TryGetOriginalSectionSnapshot(FGGYGOMontageSectionSnapshot& OutSnapshot) const;
 
+	/** 修改本任务原播放实例的本地段关系，供所属端预测使用。 */
+	bool SetLocalNextSection(FName Section, FName NextSection);
+
 	/** Ready 前一次配置单个原生点；保持原单点调用行为，不追加或替换已配置集合。 */
 	UFUNCTION(BlueprintCallable, Category = "Ability|Tasks")
 	bool ConfigureOriginalMontageNotify(FName InName, FString& OutDiagnostic);

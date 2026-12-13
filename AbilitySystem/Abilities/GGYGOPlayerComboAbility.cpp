@@ -3,6 +3,7 @@
 
 #include "AbilitySystem/Abilities/GGYGOComboCorrection.h"
 #include "AbilitySystem/Abilities/GGYGOMontageActionResources.h"
+#include "AbilitySystem/Attributes/GGYGOHealthSet.h"
 #include "AbilitySystem/Executions/GGYGODamageExecution.h"
 #include "AbilitySystem/GGYGOAbilitySystemComponent.h"
 #include "AbilitySystem/GGYGOAbilitySystemLog.h"
@@ -35,6 +36,12 @@
 
 namespace
 {
+	bool IsComboResourceValid(const FGameplayAttribute& Attribute, float Amount)
+	{
+		return Attribute.IsValid() ? !Attribute.IsSystemAttribute() && FMath::IsFinite(Amount) && Amount > 0.f
+			: Amount == 0.f;
+	}
+
 	bool IsConfiguredStepFacingPolicy(EGGYGOComboStepFacingPolicy Policy)
 	{
 		return Policy == EGGYGOComboStepFacingPolicy::CurrentFacing
@@ -556,6 +563,18 @@ UGGYGOPlayerComboAbility::UGGYGOPlayerComboAbility(const FObjectInitializer& Obj
 	bServerRespectsRemoteAbilityCancellation = false;
 }
 
+bool UGGYGOPlayerComboAbility::CanPayComboStep(int32 StepIndex) const
+{
+	if (!ComboSteps.IsValidIndex(StepIndex)) { return false; }
+	const auto& Step = ComboSteps[StepIndex];
+	if (!IsComboResourceValid(Step.StartCostAttribute, Step.StartCost)) { return false; }
+	if (!Step.StartCostAttribute.IsValid()) { return true; }
+	const auto* Source = GetAbilitySystemComponentFromActorInfo();
+	if (!IsValid(Source) || !Source->HasAttributeSetForAttribute(Step.StartCostAttribute)) { return false; }
+	const float Balance = Source->GetNumericAttributeBase(Step.StartCostAttribute);
+	return FMath::IsFinite(Balance) && Balance >= Step.StartCost;
+}
+
 bool UGGYGOPlayerComboAbility::IsStepPlayable(int32 Index) const
 {
 	if (!ComboSteps.IsValidIndex(Index)) { return false; }
@@ -591,6 +610,12 @@ TSharedPtr<UGGYGOPlayerComboAbility::FPreparedComboConfiguration> UGGYGOPlayerCo
 	for (int32 Index = 0; Index < ComboSteps.Num(); ++Index)
 	{
 		const FGGYGOComboStep& Step = ComboSteps[Index];
+		if (!IsComboResourceValid(Step.StartCostAttribute, Step.StartCost)
+			|| !IsComboResourceValid(Step.HitRewardAttribute, Step.HitReward))
+		{
+			OutError = FString::Printf(TEXT("段 %d 的资源属性和有限正数量必须成对配置。"), Index);
+			return nullptr;
+		}
 		if (!IsConfiguredStepFacingPolicy(Step.StartFacingPolicy))
 		{
 			OutError = FString::Printf(TEXT("段 %d 的 StartFacingPolicy 无效，须显式选择 CurrentFacing 或 QualifiedInput。"), Index);
@@ -1628,6 +1653,18 @@ bool UGGYGOPlayerComboAbility::ReadStepStartInputs(const FGGYGOAbilityActivation
 	}
 	OutInputs.Step = ComboSteps[Index];
 	const FGGYGOComboStep& Step = OutInputs.Step;
+	if (HasAuthority(&CurrentActivationInfo) && !bCorrectionReplay)
+	{
+		const auto* Source = GetAbilitySystemComponentFromActorInfo();
+		if (!CanPayComboStep(Index) || (Step.HitRewardAttribute.IsValid()
+			&& (!IsValid(Source) || !Source->HasAttributeSetForAttribute(Step.HitRewardAttribute))))
+		{
+			UE_LOG(LogGGYGOAbilitySystem, Warning, TEXT("连段 [%s] 段 %d 资源属性缺失或余额不足，拒绝起手。"),
+				*GetPathNameSafe(this), Index);
+			RequestAbilityEnd(Original, true, true);
+			return false;
+		}
+	}
 	if (!bCorrectionReplay && Step.StartFacingPolicy == EGGYGOComboStepFacingPolicy::QualifiedInput
 		&& (!EntryAttempt.IsValid() || !EntryAttempt->InputRequest.HasRequest()))
 	{
@@ -1832,6 +1869,12 @@ bool UGGYGOPlayerComboAbility::BeginStep(const FGGYGOAbilityActivationHandle& Or
 			if (ThisClass* Self = ResolveOriginalCaller()) { Self->HandleMontageInterrupted(Original, Tag, Data); }
 		});
 	Callbacks.OnCancelled = Callbacks.OnInterrupted;
+	// 自然混出过程中若同组动作接管，原生 Ended 才带中断标志。只取消仍在等它的原段。
+	Callbacks.OnInterruptedAfterNaturalBlendOut = FSimpleDelegate::CreateLambda(
+		[ResolveOriginalCaller, Original]()
+		{
+			if (ThisClass* Self = ResolveOriginalCaller()) { Self->HandleMontageInterrupted(Original, {}, {}); }
+		});
 	// 原 GA 已进入 Cancel 时由 GAS 完成本次结束，Montage Task 的通知不再重入 Cancel。
 	Callbacks.bNotifyNativeOnOwnerCancellation = false;
 	Callbacks.OnBlendOut = FGGYGOPlayMontageAndWaitForEventDelegate::CreateLambda(
@@ -1945,6 +1988,17 @@ bool UGGYGOPlayerComboAbility::BeginStep(const FGGYGOAbilityActivationHandle& Or
 	{
 		FailStepMotion(Motion, MotionError);
 		return false;
+	}
+	// Ready 和 CMC 准入都可能同步重入。只有仍持有本次播放的权威起手可以提交消费。
+	if (Step.StartCostAttribute.IsValid() && !bCorrectionReplay && IsMotionResourceCurrent(Motion)
+		&& HasAuthority(&CurrentActivationInfo))
+	{
+		if (!CanPayComboStep(Index))
+		{
+			FailStepMotion(Motion, TEXT("动作启动期间战斗资源已变化，无法提交消耗。"));
+			return false;
+		}
+		GetAbilitySystemComponentFromActorInfo()->ApplyModToAttribute(Step.StartCostAttribute, EGameplayModOp::Additive, -Step.StartCost);
 	}
 	return IsMotionResourceCurrent(Motion);
 }
@@ -2603,7 +2657,26 @@ void UGGYGOPlayerComboAbility::HandleMeleeHit(const FGGYGOAbilityActivationHandl
 		HitPayload.EffectSpec.Data->SetSetByCallerMagnitude(GGYGOGameplayTags::SetByCaller_PoiseDamage, Step.PoiseDamage);
 		if (OriginalSourceASC.IsValid())
 		{
-			OriginalSourceASC->ApplyGameplayEffectSpecToTarget(*HitPayload.EffectSpec.Data.Get(), OriginalTargetASC.Get());
+			// 只接受本次瞬时 GE 的实际扣血。免疫、空挥、同栈嵌套的其它伤害和单独削韧都不给资源。
+			const TWeakObjectPtr<const UGGYGOHealthSet> Health(Step.HitRewardAttribute.IsValid()
+				? OriginalTargetASC->GetSet<UGGYGOHealthSet>() : nullptr);
+			bool bDealtDamage = false;
+			FDelegateHandle Subscription;
+			if (Health.IsValid())
+			{
+				Subscription = Health->OnHealthChanged.AddLambda([&bDealtDamage, Context = Spec.GetContext()](
+					AActor*, AActor*, const FGameplayEffectSpec* Applied, float, float Before, float After)
+				{
+					if (Applied && Applied->GetContext() == Context && After < Before) { bDealtDamage = true; }
+				});
+			}
+			const FActiveGameplayEffectHandle Result = OriginalSourceASC->ApplyGameplayEffectSpecToTarget(Spec, OriginalTargetASC.Get());
+			if (Health.IsValid()) { Health->OnHealthChanged.Remove(Subscription); }
+			if (Result.WasSuccessfullyApplied() && bDealtDamage && OriginalSourceASC.IsValid()
+				&& OriginalSourceASC->HasAttributeSetForAttribute(Step.HitRewardAttribute))
+			{
+				OriginalSourceASC->ApplyModToAttribute(Step.HitRewardAttribute, EGameplayModOp::Additive, Step.HitReward);
+			}
 			if (!IsOriginalHitCurrent() || !OriginalTargetASC.IsValid()) { return; }
 		}
 	}

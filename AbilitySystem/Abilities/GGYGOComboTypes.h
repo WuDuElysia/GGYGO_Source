@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Combat/HitDetection/GGYGOMeleeTraceShape.h"
 #include "AbilitySystem/Abilities/GGYGOMontageWindowFXTypes.h"
+#include "AttributeSet.h"
 #include "GameplayTagContainer.h"
 #include "GGYGOComboTypes.generated.h"
 
@@ -81,6 +82,16 @@ struct GGYGO_API FGGYGOComboStep
 	float DamageMultiplier = -1.0f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo", meta = (ClampMin = "0.0"))
 	float PoiseDamage = 10.0f;
+	/** 攻击者 ASC 在本段实际造成生命损失后获得的资源。未选择属性时数值必须为零。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Resources")
+	FGameplayAttribute HitRewardAttribute;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Resources", meta = (ClampMin = "0"))
+	float HitReward = 0.f;
+	/** 权威入场校验可用余额，播放、位移与看门狗建立完成后只扣一次。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Resources")
+	FGameplayAttribute StartCostAttribute;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo|Resources", meta = (ClampMin = "0"))
+	float StartCost = 0.f;
 	/** 本段唯一运行查询配置；空/非法配置明确失败，不从历史字段补齐。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combo")
 	FGGYGOMeleeTraceShape TraceShape;

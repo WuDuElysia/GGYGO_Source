@@ -116,6 +116,10 @@ public:
 #endif
 
 protected:
+	/** 蓝图选段时查询本 ASC 的可用余额，正式入场仍由服务器复核。 */
+	UFUNCTION(BlueprintPure, Category = "GGYGO|Combo")
+	bool CanPayComboStep(int32 StepIndex) const;
+
 	virtual bool CanActivateAbilityAdditional(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags,
 		FGameplayTagContainer* OptionalRelevantTags) const override;

@@ -12,9 +12,7 @@
  * 复制条件是 `COND_OwnerOnly`：别人的攻击力数值对本地客户端没有用处，
  * 伤害结算在服务器完成，客户端只需要知道结果。
  *
- * 当前只有三个基础输出值。攻击力、防御、暴击率等派生属性等
- * `GGYGODamageExecution` 落地、伤害公式确定后再按实际需要添加 ——
- * 提前加只会造出没有读取方的字段，而属性一旦被蓝图 GE 引用就很难再改。
+ * Energy、Charge 是来源 ASC 各自持有的战斗资源。获得量、消耗量和动作选择由能力资产配置。
  */
 #pragma once
 
@@ -40,6 +38,8 @@ public:
 	ATTRIBUTE_ACCESSORS(UGGYGOCombatSet, BaseHeal);
 	/** 基础削韧量。动作游戏专有：重攻击削韧高、轻攻击削韧低。 */
 	ATTRIBUTE_ACCESSORS(UGGYGOCombatSet, BasePoiseDamage);
+	ATTRIBUTE_ACCESSORS(UGGYGOCombatSet, Energy);
+	ATTRIBUTE_ACCESSORS(UGGYGOCombatSet, Charge);
 
 protected:
 	UFUNCTION()
@@ -50,6 +50,12 @@ protected:
 
 	UFUNCTION()
 	void OnRep_BasePoiseDamage(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_Energy(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_Charge(const FGameplayAttributeData& OldValue);
 
 private:
 	/** 基础伤害值。默认 0，实际数值由角色的初始化 GE 设定。 */
@@ -63,4 +69,10 @@ private:
 	/** 基础削韧值。 */
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_BasePoiseDamage, Category = "GGYGO|Combat", Meta = (AllowPrivateAccess = true))
 	FGameplayAttributeData BasePoiseDamage;
+
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Energy, Category = "GGYGO|Combat", Meta = (AllowPrivateAccess = true))
+	FGameplayAttributeData Energy;
+
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Charge, Category = "GGYGO|Combat", Meta = (AllowPrivateAccess = true))
+	FGameplayAttributeData Charge;
 };

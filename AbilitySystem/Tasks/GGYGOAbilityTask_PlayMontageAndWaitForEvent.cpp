@@ -1157,6 +1157,14 @@ FAnimMontageInstance* UGGYGOAbilityTask_PlayMontageAndWaitForEvent::GetTaskMonta
 	return Instance && Instance->Montage == MontageToPlay ? Instance : nullptr;
 }
 
+bool UGGYGOAbilityTask_PlayMontageAndWaitForEvent::SetLocalNextSection(FName Section, FName NextSection)
+{
+	// 混出中的旧实例仍可按 ID 读取。终止、被替换或已取消的 Task 不能再改段。
+	if (!IsNotifyValid() || !CanDispatchOriginalInstanceFact(OriginalPlayback.Guard)) { return false; }
+	FAnimMontageInstance* Instance = GetTaskMontageInstance();
+	return Instance && Instance->SetNextSectionName(Section, NextSection);
+}
+
 void UGGYGOAbilityTask_PlayMontageAndWaitForEvent::UnbindTaskMontageDelegates(FAnimMontageInstance* Instance)
 {
 	if (!Instance) { return; }

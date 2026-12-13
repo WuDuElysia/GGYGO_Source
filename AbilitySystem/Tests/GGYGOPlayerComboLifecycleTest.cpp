@@ -19,6 +19,7 @@
 
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimData/IAnimationDataController.h"
+#include "Animation/AnimData/IAnimationDataModel.h"
 #include "Animation/AnimData/CurveIdentifier.h"
 #include "Animation/AnimCurveTypes.h"
 #include "Animation/AnimMontage.h"
@@ -514,7 +515,13 @@ struct FGGYGOPlayerComboLifecycleFixture
 		Montage = NewObject<UAnimMontage>(Character);
 		if (!Montage) { return false; }
 		Montage->SetSkeleton(Skeleton);
+#if WITH_EDITOR
+		// SetCompositeLength 默认开启撤销事务，测试结束后会经临时 Montage 引用旧 Pawn 和 World。
+		const FFrameRate MontageRate = Montage->GetDataModelInterface()->GetFrameRate();
+		Montage->GetController().SetNumberOfFrames(MontageRate.AsFrameTime(1.0).RoundToFrame(), false);
+#else
 		Montage->SetCompositeLength(1.0f);
+#endif
 		if (Montage->SlotAnimTracks.Num() != 1) { return false; }
 		FSlotAnimationTrack& SlotTrack = Montage->SlotAnimTracks[0];
 		SlotTrack.SlotName = FName(TEXT("DefaultSlot"));
@@ -1806,6 +1813,8 @@ bool FGGYGOPlayerComboCorrectionPayloadTest::RunTest(const FString& Parameters)
 	FGGYGOPlayerComboLifecycleFixture Fixture;
 	if (!InitializeFixture(*this, TestWorld, Fixture)) { return false; }
 	if (!TestTrue(TEXT("命中叶在启动前声明两个独立作者窗口"), Fixture.AddHitWindowForTest() && Fixture.AddHitWindowForTest())) { return false; }
+	// 测试 Pawn 继承 ACharacter 的控制器转向默认值。和正式动作角色一致，由 CMC 应用纠正载荷的朝向。
+	Fixture.Character->bUseControllerRotationYaw = false;
 	const bool bHadMeshPrerequisiteBeforeActivation = Fixture.HasMeshPrerequisite();
 	// Explicit transient long-mix case: its native mix may outlast the completion grace.
 	// Production trigger/frame policy remains configured in its own Montage assets.
@@ -2513,6 +2522,12 @@ namespace
 			TargetHealth->InitMaxPoise(50.0f); TargetHealth->InitPoise(50.0f);
 			Probe.TargetASC->AddAttributeSetSubobject(TargetHealth.Get());
 			Fixture.Ability->ConfigureDamageMultiplierForTest(2.0f);
+			FGGYGOComboStep& Step = Fixture.GetFirstStepForTest();
+			Step.HitRewardAttribute = UGGYGOCombatSet::GetEnergyAttribute();
+			Step.HitReward = 5.f;
+			Step.StartCostAttribute = UGGYGOCombatSet::GetChargeAttribute();
+			Step.StartCost = 30.f;
+			Fixture.ASC->SetNumericAttributeBase(Step.StartCostAttribute, 30.f);
 			Probe.bExpectMultiplier = true;
 		}
 		ON_SCOPE_EXIT
@@ -2596,6 +2611,11 @@ namespace
 				&& Fixture.World->GetTimerManager().IsTimerActive(Fixture.GetWatchdogHandle())
 				&& FMath::IsFinite(Fixture.GetWatchdogRemaining()) && Fixture.GetWatchdogRemaining() > 0.0f);
 		};
+		if (bMultiplier)
+		{
+			Test.TestEqual(TEXT("本段成功起手只扣一次费用"), Fixture.ASC->GetNumericAttributeBase(UGGYGOCombatSet::GetChargeAttribute()), 0.f);
+			Test.TestEqual(TEXT("仅开命中窗不发奖励"), Fixture.ASC->GetNumericAttributeBase(UGGYGOCombatSet::GetEnergyAttribute()), 0.f);
+		}
 		if (!CheckHeldResources() || !Probe.SweepOneHit(Test, Fixture)) { return false; }
 		bool bPassed = Test.TestEqual(TEXT("真实 hit 正向对照公开 Apply 次数"), Probe.AppliedCount, bNoGE ? 0 : 1);
 		bPassed &= Test.TestEqual(TEXT("真实 hit 正向对照 Cue 路由一次"), Probe.CueCount, 1);
@@ -2605,6 +2625,8 @@ namespace
 			Fixture.Ability->GetSpecExtensionCountForTest(), bNoGE ? 0 : 1);
 		if (bMultiplier)
 		{
+			bPassed &= Test.TestEqual(TEXT("同一扣血只奖一次，削韧不重复奖励"),
+				Fixture.ASC->GetNumericAttributeBase(UGGYGOCombatSet::GetEnergyAttribute()), 5.f);
 			bPassed &= Test.TestTrue(TEXT("倍率实际Spec只含新键且真实HealthSet消费10×2伤害与独立削韧"),
 				Probe.bObservedMultiplier
 				&& Fixture.ASC->GetNumericAttribute(UGGYGOCombatSet::GetBaseDamageAttribute()) == 10.0f
@@ -2681,6 +2703,11 @@ namespace
 				}
 			}
 			bPassed &= Test.TestEqual(TEXT("故障 hit 没有继续 Apply"), Probe.AppliedCount, AppliedBeforeFault);
+			if (bMultiplierFault)
+			{
+				bPassed &= Test.TestEqual(TEXT("故障 hit 不能获得资源"),
+					Fixture.ASC->GetNumericAttributeBase(UGGYGOCombatSet::GetEnergyAttribute()), 5.f);
+			}
 			bPassed &= Test.TestEqual(TEXT("故障 hit 没有继续 Cue"), Probe.CueCount, CuesBeforeFault);
 			const bool bBuilderFault = Case == EComboRuntimeHitCase::InvalidRequiredSpec;
 			bPassed &= Test.TestEqual(TEXT("故障 hit 实际进入所选 GE/Builder 分支"),
