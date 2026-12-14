@@ -280,17 +280,9 @@ void UGGYGOGameFeatureSubsystem::Initialize(FSubsystemCollectionBase& Collection
 		UE_LOG(LogGGYGOGameFeatureSubsystem, Error, TEXT("[%s] %s"), *GetPathName(), *InitializationError);
 		return;
 	}
-	const FString Label = FString::Printf(TEXT("GameFeature GI [%s] Loaded owner"), *GI->GetPathName());
-	TSharedPtr<FRetention, ESPMode::ThreadSafe> Retention = FRetention::TryCreate(Label, InitializationError);
-	if (!Retention.IsValid())
-	{
-		UE_LOG(LogGGYGOGameFeatureSubsystem, Error, TEXT("%s: %s"), *Label, *InitializationError);
-		return;
-	}
 	Owner = MakeShared<FGGYGOGameFeatureGIOwner, ESPMode::ThreadSafe>();
 	Owner->GameInstance = GI;
-	Owner->Retention = MoveTemp(Retention);
-	Owner->Label = Label;
+	Owner->Label = FString::Printf(TEXT("GameFeature GI [%s] Loaded owner"), *GI->GetPathName());
 }
 
 void UGGYGOGameFeatureSubsystem::Deinitialize()
@@ -326,7 +318,7 @@ void UGGYGOGameFeatureSubsystem::PrepareManagedLoadedClosure(
 		return;
 	}
 	const TSharedPtr<FGGYGOGameFeatureGIOwner, ESPMode::ThreadSafe> CurrentOwner = Owner;
-	if (!CurrentOwner.IsValid())
+	if (!CurrentOwner.IsValid() || !InitializationError.IsEmpty())
 	{
 		RejectPreparation(Label, {InitializationError.IsEmpty()
 			? FString(TEXT("GI Loaded owner is unavailable; initialization is not retried.")) : InitializationError},
@@ -411,6 +403,16 @@ void UGGYGOGameFeatureSubsystem::PrepareManagedLoadedClosure(
 		RejectPreparation(Label, {Error.IsEmpty() ? FString(TEXT("Resolved managed closure/roots must not be empty.")) : Error},
 			MoveTemp(Completion));
 		return;
+	}
+	// 首个通过校验的受管闭包才登记原生 Loaded handle，后续 World 共用同一份 GI 引用。
+	if (!CurrentOwner->Retention.IsValid())
+	{
+		CurrentOwner->Retention = FRetention::TryCreate(CurrentOwner->Label, InitializationError);
+		if (!CurrentOwner->Retention.IsValid())
+		{
+			RejectPreparation(Label, {InitializationError}, MoveTemp(Completion));
+			return;
+		}
 	}
 	FLoadedLease Lease = MakeShareable(new FGGYGOGameFeatureLoadedLease(
 		CurrentOwner.ToSharedRef(), RequestWorld, MoveTemp(RootURLs), MoveTemp(ActivationURLs)));
