@@ -67,6 +67,11 @@ bool UGGYGOAnimInstanceBase::IsAnimationRunGait() const
 	return AnimationState.Gait == EGGYGOGait::Run;
 }
 
+bool UGGYGOAnimInstanceBase::IsLocomotionMotion(EGGYGOLocomotionMotionType MotionType) const
+{
+	return AnimationState.bHasLocomotionProvider && AnimationState.LocomotionMotionType == MotionType;
+}
+
 bool UGGYGOAnimInstanceBase::IsTurnBackCurveDriven() const
 {
 	return AnimationState.TurnBackPhase == EGGYGOTurnBackPhase::Turning
@@ -110,6 +115,13 @@ FGGYGOAnimationMotionPoseView UGGYGOAnimInstanceBase::QueryMotionPose(EGGYGOLoco
 	View.LifecycleGeneration = AnimationLifecycleGeneration;
 	View.bRemote = RemoteMotionPose.bRemote;
 	View.bContextAvailable = true;
+
+	// 蓝图按源时间过点触发表现时，遵守与全身 Slot 下的通知相同的接管边界。
+	// 保留上下文，底层姿态求值仍可消费原区间，接管期间不向表现层交出落脚区间。
+	if (IsSlotActive(RequiredPoseCorrectionSlot))
+	{
+		return View;
+	}
 
 	UAnimSequence* Sequence = nullptr;
 	float Seconds = 0.0f;

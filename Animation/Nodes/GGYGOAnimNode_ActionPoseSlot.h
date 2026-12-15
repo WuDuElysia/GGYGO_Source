@@ -36,6 +36,7 @@ struct GGYGO_API FGGYGOAnimNode_ActionPoseSlot : public FAnimNode_Slot
 	virtual void OnInitializeAnimInstance(const FAnimInstanceProxy* InProxy, const UAnimInstance* InAnimInstance) override;
 	virtual void Initialize_AnyThread(const FAnimationInitializeContext& Context) override;
 	virtual void CacheBones_AnyThread(const FAnimationCacheBonesContext& Context) override;
+	virtual void Update_AnyThread(const FAnimationUpdateContext& Context) override;
 	virtual void Evaluate_AnyThread(FPoseContext& Output) override;
 
 	/** Read only after the original AnimInstance's native GT evaluation barrier. */

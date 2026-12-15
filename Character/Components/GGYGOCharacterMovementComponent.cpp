@@ -2086,13 +2086,27 @@ void UGGYGOCharacterMovementComponent::EnforceMovementInputLocomotionAdmission(c
 
 void UGGYGOCharacterMovementComponent::SuspendLocomotionForAction()
 {
+	FLocomotionSourceRetirementScope RetirementScope(this);
+	// 动作源已经成功安装。结束旧的移动段，不能把攻击期间松键当成该段的收步。
+	// 留下真实输入请求、强制步行和下一次接跑的资格，恢复时由正常 move 重新选步态。
+	QueueCurrentLocomotionSourceRetirement(EGGYGOMotionExecutionEndReason::Cancelled, TEXT("ActionTakeover"));
+	CloseRemoteMotionPoseSegment(EGGYGORemoteMotionPoseReason::ResourceRetired);
 	RetireLocomotionCurveRootMotion();
 	RemoveRootMotionSource(GGYGOMovementConstants::CurveBrakeSourceName);
 	RemoveRootMotionSource(GGYGOMovementConstants::CurveTurnBackSourceName);
-	ResetTurnBack();
-	ResolvedGait = EGGYGOGait::None;
-	WalkHoldTimer = 0.0f;
-	CurveMotion.Reset();
+	FLocomotionUpdateCandidate Suspended = CaptureLocomotionCandidate();
+	SetLocomotionMotion(EGGYGOLocomotionMotionType::None, Suspended);
+	ResetTurnBack(Suspended);
+	// 转身整段已退役，后续不再有该段的离开反向区判定或解锁通知。
+	Suspended.bTurnInputLatched = false;
+	Suspended.Gait = EGGYGOGait::None;
+	Suspended.StopType = EGGYGOStopMotionType::None;
+	Suspended.WalkHoldSeconds = 0.f;
+	Suspended.bPreviousInput = false;
+	Suspended.BlendAlpha = 0.f;
+	Suspended.CyclePhase = 0.f;
+	Suspended.Motion.Reset();
+	CommitLocomotionCandidate(Suspended);
 	StopMovementImmediately();
 }
 

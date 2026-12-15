@@ -101,6 +101,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "GGYGO|Animation", meta = (BlueprintThreadSafe))
 	bool IsAnimationRunGait() const;
 
+	UFUNCTION(BlueprintPure, Category = "GGYGO|Animation", meta = (BlueprintThreadSafe))
+	bool IsLocomotionMotion(EGGYGOLocomotionMotionType MotionType) const;
+
 	/** 转身是否处于 Turning / Braking 的曲线接管段（明确排除 RunOut）。远端观察端的相位与姿态出自同一条已接受记录。 */
 	UFUNCTION(BlueprintPure, Category = "GGYGO|Animation", meta = (BlueprintThreadSafe))
 	bool IsTurnBackCurveDriven() const;
@@ -113,7 +116,7 @@ public:
 	bool TryGetMotionPose(EGGYGOLocomotionMotionType MotionType, UAnimSequence*& Sequence,
 		float& SequenceSeconds, bool& bEnded) const;
 
-	/** 一次查询本机完成区间或远端认证姿态及其来源。
+	/** 查询可用于移动表现的本机完成区间或远端认证姿态。全身动作接管时仅返回宿主上下文。
 	 * bHasPose=false 时不得读取缺省时间；bRetainedWait 只保原已进入段，不产生姿态或入场资格。
 	 * 无所查片段仍可返回宿主上下文；图先比较上下文，再决定是否保留自有显示角。
 	 */

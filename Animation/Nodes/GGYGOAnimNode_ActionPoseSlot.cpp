@@ -3,6 +3,7 @@
 
 #include "Animation/Nodes/GGYGOAnimNode_ActionPoseSlot.h"
 
+#include "Animation/AnimEventsFilterScope.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
 #include "Animation/AnimMontage.h"
@@ -16,6 +17,36 @@
 #endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogGGYGOActionPose, Log, All);
+
+namespace GGYGOActionPosePrivate
+{
+	// 只随 Source 下的播放器进入 tick record。Montage 自己的通知由引擎单独收集。
+	struct FCoveredSourceEvents final : UE::Anim::IAnimEventsFilterContext
+	{
+		virtual bool ShouldFilterNotify(const FAnimNotifyEventReference&) const override { return true; }
+	};
+
+	struct FCoveredSourceScope final : UE::Anim::IGraphMessage
+	{
+		DECLARE_ANIMGRAPH_MESSAGE(FCoveredSourceScope)
+	public:
+		virtual TUniquePtr<const UE::Anim::IAnimNotifyEventContextDataInterface> MakeUniqueEventContextData() const override
+		{
+			return MakeUnique<const FCoveredSourceEvents>();
+		}
+	};
+}
+
+IMPLEMENT_ANIMGRAPH_MESSAGE(GGYGOActionPosePrivate::FCoveredSourceScope)
+
+void FGGYGOAnimNode_ActionPoseSlot::Update_AnyThread(const FAnimationUpdateContext& Context)
+{
+	// 此节点是全身非叠加动作的混合点。原生 Slot 进入淡出即交还移动事件，不冻结姿态更新。
+	const UAnimInstance* Instance = CastChecked<UAnimInstance>(Context.GetAnimInstanceObject());
+	UE::Anim::TOptionalScopedGraphMessage<GGYGOActionPosePrivate::FCoveredSourceScope> Scope(
+		Instance->IsSlotActive(SlotName), Context);
+	Super::Update_AnyThread(Context);
+}
 
 namespace GGYGOActionPosePrivate
 {

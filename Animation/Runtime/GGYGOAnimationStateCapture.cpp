@@ -194,6 +194,8 @@ void FGGYGOAnimationStateCapture::Capture(
 	OutState.LocalVelocityBlend = FVector2D(LocalForward, LocalRight);
 	OutState.WalkRunBlendAlpha = MoveComp->GetWalkRunBlendAlpha();
 	OutState.StopMotionType = MoveComp->GetStopMotionType();
+	OutState.bHasLocomotionProvider = true;
+	OutState.LocomotionMotionType = MoveComp->GetLocomotionMotionType();
 
 	OutState.Gait = MoveComp->GetResolvedGait();
 	OutState.MovementMode = MoveComp->MovementMode;

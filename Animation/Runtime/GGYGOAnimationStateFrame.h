@@ -205,6 +205,8 @@ struct FGGYGOAnimationStateFrame
 	UPROPERTY(BlueprintReadOnly, Category = "Animation|Movement")
 	FVector CapsuleUpCS = FVector::ZeroVector;
 
+	bool bHasLocomotionProvider = false;
+	EGGYGOLocomotionMotionType LocomotionMotionType = EGGYGOLocomotionMotionType::None;
 	/** Movement 权威的停止动作语义，供旧 AnimBP 分支索引适配。 */
 	UPROPERTY(BlueprintReadOnly, Category = "Animation|Movement")
 	EGGYGOStopMotionType StopMotionType = EGGYGOStopMotionType::None;
