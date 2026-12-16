@@ -229,11 +229,28 @@ void UGGYGOCharacterRenderComponent::FailRendering(const FString& Error)
 	ReleaseMaterialResources(EGGYGOCharacterLightingReadiness::Invalid, Error);
 }
 
-bool UGGYGOCharacterRenderComponent::HasCurrentMesh() const
+USkeletalMeshComponent* UGGYGOCharacterRenderComponent::ResolveRenderMesh() const
 {
 	const ACharacter* Character = Cast<ACharacter>(GetOwner());
-	if (!IsValid(TargetMesh) || !BoundMeshAsset.IsValid() || !Character
-		|| Character->GetMesh() != TargetMesh || TargetMesh->GetSkeletalMeshAsset() != BoundMeshAsset.Get()) return false;
+	if (!IsValid(Character)) return nullptr;
+	if (RenderMeshTag.IsNone()) return Character->GetMesh();
+
+	TInlineComponentArray<USkeletalMeshComponent*> Components;
+	Character->GetComponents(Components);
+	USkeletalMeshComponent* Match = nullptr;
+	for (USkeletalMeshComponent* Component : Components)
+	{
+		if (!IsValid(Component) || !Component->ComponentHasTag(RenderMeshTag)) continue;
+		if (Match) return nullptr;
+		Match = Component;
+	}
+	return Match;
+}
+
+bool UGGYGOCharacterRenderComponent::HasCurrentMesh() const
+{
+	if (!IsValid(TargetMesh) || !BoundMeshAsset.IsValid()
+		|| ResolveRenderMesh() != TargetMesh || TargetMesh->GetSkeletalMeshAsset() != BoundMeshAsset.Get()) return false;
 	const TArray<FName> Slots = TargetMesh->GetMaterialSlotNames();
 	for (const FGGYGOCharacterRenderBinding& Binding : MaterialBindings)
 	{
@@ -329,8 +346,12 @@ void UGGYGOCharacterRenderComponent::RefreshMaterials()
 	if (UsesEditorMaterialPreview() && (bEditorPreviewSuspendedForPIE || GIsSavingPackage || GIsTransacting)) return;
 	RestoreSerializedPreviewOverrides();
 #endif
-	const ACharacter* Character = Cast<ACharacter>(GetOwner());
-	TargetMesh = Character ? Character->GetMesh() : nullptr;
+	TargetMesh = ResolveRenderMesh();
+	if (!TargetMesh && !RenderMeshTag.IsNone())
+	{
+		FailRendering(FString::Printf(TEXT("角色外观需要唯一骨骼网格组件，标签为 %s"), *RenderMeshTag.ToString()));
+		return;
+	}
 	FString Error;
 	if (UsesEditorMaterialPreview() && TargetMesh && !TargetMesh->IsRegistered())
 	{ HandleLightingUnavailable(EGGYGOCharacterLightingReadiness::WaitingForRegistration, TEXT("原角色Mesh等待真实注册")); return; }
@@ -584,8 +605,7 @@ EGGYGOCharacterLightingReadiness UGGYGOCharacterRenderComponent::ReadAdditionalL
 	if (FXLightSelection.Mode != EGGYGOCharacterFXLightMode::Disabled
 		&& Sample.PositionsMeters.Num() < 4 && FXLightSelection.IntensityScale > 0)
 	{
-		const auto* Character = Cast<ACharacter>(GetOwner());
-		const auto* Mesh = Character ? Character->GetMesh() : nullptr;
+		const auto* Mesh = ResolveRenderMesh();
 		auto* Sources = GetWorld()->GetSubsystem<UGGYGOCharacterLightSources>();
 		if (!IsValid(Mesh) || !Sources)
 		{ OutError = TEXT("FX选灯缺实际角色Mesh/同World来源登记"); return EGGYGOCharacterLightingReadiness::Invalid; }
@@ -1021,8 +1041,7 @@ void UGGYGOCharacterRenderComponent::RefreshEditorLighting()
 		FailRendering(Error.IsEmpty() ? TEXT("附加灯材质不能由九CPD完整运输；须明确使用TransientMaterials预览") : Error);
 		return;
 	}
-	const ACharacter* Character = Cast<ACharacter>(GetOwner());
-	USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+	USkeletalMeshComponent* Mesh = ResolveRenderMesh();
 	// OnRegister/Construction 重建中 Mesh 尚未注册是原生暂态，复用本组件 Tick 等真正就绪。
 	if (Mesh && !Mesh->IsRegistered())
 	{
@@ -1110,8 +1129,7 @@ void UGGYGOCharacterRenderComponent::UnbindEditorLifecycle()
 void UGGYGOCharacterRenderComponent::RestoreSerializedPreviewOverrides()
 {
 	if (IsTemplate() || !GetWorld() || GetWorld()->WorldType != EWorldType::Editor) return;
-	const ACharacter* Character = Cast<ACharacter>(GetOwner());
-	USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+	USkeletalMeshComponent* Mesh = ResolveRenderMesh();
 	if (!Mesh) return;
 	const TArray<FName> Names = Mesh->GetMaterialSlotNames();
 	for (int32 Index = 0; Index < Mesh->OverrideMaterials.Num(); ++Index)
@@ -1131,8 +1149,7 @@ void UGGYGOCharacterRenderComponent::RestoreSerializedPreviewOverrides()
 void UGGYGOCharacterRenderComponent::ResumeEditorPreview()
 {
 	if (!UsesEditorSceneLighting() || bEditorPreviewSuspendedForPIE) return;
-	const ACharacter* Character = Cast<ACharacter>(GetOwner());
-	const USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+	const USkeletalMeshComponent* Mesh = ResolveRenderMesh();
 	if (!Mesh) return;
 	for (const auto& Slot : MaterialSlots)
 	{
@@ -1146,8 +1163,7 @@ void UGGYGOCharacterRenderComponent::ResumeEditorPreview()
 
 void UGGYGOCharacterRenderComponent::HandleEditorPackagePreSave(UPackage* Package, FObjectPreSaveContext)
 {
-	const ACharacter* Character = Cast<ACharacter>(GetOwner());
-	USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+	USkeletalMeshComponent* Mesh = ResolveRenderMesh();
 	if (!UsesEditorMaterialPreview() || !Mesh || (Package != GetWorld()->GetPackage()
 		&& Package != GetOwner()->GetPackage() && Package != Mesh->GetPackage())) return;
 	ReleaseMaterials();

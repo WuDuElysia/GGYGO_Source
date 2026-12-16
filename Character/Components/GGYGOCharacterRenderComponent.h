@@ -159,6 +159,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GGYGO|Rendering")
 	TArray<FGGYGOCharacterRenderSlot> MaterialSlots;
 
+	/** 未指定时使用角色主网格。分离动作与外观的角色必须在本 Actor 上唯一匹配此组件标签。 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "GGYGO|Rendering")
+	FName RenderMeshTag = NAME_None;
+
 	/** Explicit模式必须有同World引用；自动模式仍可用此属性固定选中源。 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GGYGO|Rendering")
 	TObjectPtr<ADirectionalLight> KeyLight = nullptr;
@@ -240,6 +244,7 @@ private:
 	ADirectionalLight* ResolveKeyLight();
 	bool IsEligibleKeyLight(const ADirectionalLight* Light) const;
 	bool HasCurrentMesh() const;
+	USkeletalMeshComponent* ResolveRenderMesh() const;
 	bool ValidateLightSettings(FString& OutError) const;
 	bool ValidateMaterialBindings(const USkeletalMeshComponent* Mesh, FString& OutError) const;
 	void FailRendering(const FString& Error);
