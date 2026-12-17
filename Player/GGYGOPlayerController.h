@@ -28,6 +28,8 @@ class UEnhancedPlayerInput;
 class UGGYGOAbilitySystemComponent;
 class UGGYGOKeySettingsPage;
 class UGGYGOLocalPlayer;
+class UGGYGOSquadView;
+class UGameplayAbility;
 class UInputAction;
 class UInputComponent;
 class UInputMappingContext;
@@ -44,13 +46,18 @@ public:
 
 	/** Native creation only; rejection lasts for this Actor and never grants input qualification. */
 	virtual void InitInputSystem() override;
+	virtual void SetPlayer(UPlayer* InPlayer) override;
+	virtual void SetPawn(APawn* InPawn) override;
 	virtual void Destroyed() override;
 
 	/** 取当前操控角色的 ASC。未附身或角色没有 ASC 时返回 nullptr。 */
 	UFUNCTION(BlueprintPure, Category = "GGYGO|PlayerController")
 	UGGYGOAbilitySystemComponent* GetGGYGOAbilitySystemComponent() const;
 
-	// 下面几个是编队的调试入口，在编成面板做出来之前也是唯一的编队操作方式。
+	/** 获取实际映射的键名。INDEX_NONE 表示编队页入口，其余为从零开始的位置。 */
+	FText GetSquadKeyLabel(int32 SlotIndex) const;
+
+	// 以下编队调试入口仅供开发。
 	//
 	// 声明不能用 `#if !UE_BUILD_SHIPPING` 包起来：UHT 不接受预处理块里的
 	// `UFUNCTION`（只放行 `WITH_EDITORONLY_DATA`）。所以条件编译只包在
@@ -118,6 +125,8 @@ public:
 
 protected:
 	//~APlayerController interface
+	virtual void BeginPlay() override;
+	virtual void OnRep_PlayerState() override;
 	virtual void SetupInputComponent() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void PostProcessInput(const float DeltaTime, const bool bGamePaused) override;
@@ -125,7 +134,7 @@ protected:
 
 	/**
 	 * 换人输入属于 Controller：它跨 Pawn 存在，不随 Hero 输入会话在换人中途退役。
-	 * 默认键位见所配 IMC（IMC_Squad）；两个 InputAction 带 PlayerMappableKeySettings，可在改键界面修改。
+	 * 默认键位见所配 IMC（IMC_Squad）；各 InputAction 带 PlayerMappableKeySettings，可在改键界面修改。
 	 * 三项都不配表示本 Controller 不提供换人键；只配一部分是配置错误，整组不安装。
 	 */
 	UPROPERTY(EditDefaultsOnly, Category = "GGYGO|Input|Squad")
@@ -136,6 +145,16 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "GGYGO|Input|Squad")
 	TObjectPtr<const UInputAction> SwitchToNextMemberAction;
+
+	/** 配置时每个位置一项，与队伍槽序一一对应。 */
+	UPROPERTY(EditDefaultsOnly, Category = "GGYGO|Input|Squad")
+	TArray<TObjectPtr<const UInputAction>> SwitchToSlotActions;
+
+	UPROPERTY(EditDefaultsOnly, Category = "GGYGO|Input|Squad")
+	TObjectPtr<const UInputAction> OpenSquadAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "GGYGO|Input|Squad")
+	TSubclassOf<UGGYGOSquadView> SquadViewClass;
 
 	UPROPERTY(EditDefaultsOnly, Category = "GGYGO|Input|Squad")
 	int32 SquadSwitchInputMappingPriority = 0;
@@ -152,6 +171,8 @@ protected:
 	TSubclassOf<UGGYGOKeySettingsPage> KeySettingsPageClass;
 
 private:
+	void MountSquadView();
+	void ReleaseSquadView();
 	void ReleaseKeySettingsPage(bool bReturnToGame);
 	void HandleKeySettingsInputRemoving(UEnhancedPlayerInput* OriginalInput, TWeakObjectPtr<UGGYGOKeySettingsPage> OriginalPage);
 	/** 本地 Controller 的 InputComponent 建好后绑定换人键并注册 IMC；同一 InputComponent 只安装一次。 */
@@ -161,6 +182,20 @@ private:
 	void HandleInputMappingsRemoving(UEnhancedPlayerInput* OriginalInput);
 	/** 把 PlayerMappableInputMappings 登记到本地玩家的用户设置；设置未启用时诊断一次，按默认键位运行。 */
 	void RegisterPlayerMappableInput();
+	void RequestSquadSlot(int32 SlotIndex);
+	void RequestSquadEditor();
+	void CompleteSquadEditorRequest(UGameplayAbility* Ended);
+	void CancelSquadEditorRequest();
+
+	/** 仅在争用视口焦点时借用当前动作的结束通知，控制权变更后丢弃原请求。 */
+	TWeakObjectPtr<UGGYGOAbilitySystemComponent> EditorWaitASC;
+	TWeakObjectPtr<UGameplayAbility> EditorWaitAbility;
+	FDelegateHandle EditorWaitHandle;
+
+	/** 本地视口实例，与控制器同寿命，换人时保留。 */
+	UPROPERTY(Transient)
+	TObjectPtr<UGGYGOSquadView> SquadView;
+
 	void Input_SwitchToPreviousMember();
 	void Input_SwitchToNextMember();
 	/** 发给本玩家编队的服务器请求；目标由服务器选择。 */

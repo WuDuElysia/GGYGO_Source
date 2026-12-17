@@ -88,6 +88,7 @@ void AGGYGOCharacterSlot::InitializeForPawnData(const UGGYGOPawnData* InPawnData
 void AGGYGOCharacterSlot::OnRep_PawnData()
 {
 	ApplyAbilitySystemConfiguration();
+	OnPawnDataReceived.Broadcast();
 }
 
 void AGGYGOCharacterSlot::ApplyAbilitySystemConfiguration()

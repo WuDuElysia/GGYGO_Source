@@ -12,8 +12,12 @@
 #include "Player/GGYGOLocalPlayer.h"
 #include "Player/GGYGOPlayerState.h"
 #include "Teams/GGYGOSquadComponent.h"
+#include "Teams/GGYGOCharacterSlot.h"
+#include "Teams/GGYGOSquadTypes.h"
+#include "Teams/UI/GGYGOSquadView.h"
 #include "Input/GGYGOKeyBindingMenu.h"
 #include "Input/GGYGOPlayerInput.h"
+#include "Abilities/GameplayAbility.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedPlayerInput.h"
@@ -313,6 +317,39 @@ void AGGYGOPlayerController::PostProcessInput(const float DeltaTime, const bool 
 	Super::PostProcessInput(DeltaTime, bGamePaused);
 }
 
+void AGGYGOPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	MountSquadView();
+}
+
+void AGGYGOPlayerController::SetPlayer(UPlayer* InPlayer)
+{
+	if (Player != InPlayer) { ReleaseSquadView(); }
+	Super::SetPlayer(InPlayer);
+	// World 已经开始时，后加入的 Controller 会先 BeginPlay 再绑定本地玩家。
+	if (HasActorBegunPlay()) { MountSquadView(); }
+}
+
+void AGGYGOPlayerController::MountSquadView()
+{
+	if (!SquadView && !bEndingSquadSwitchInput && IsLocalController() && GetLocalPlayer() && SquadViewClass)
+	{
+		SquadView = CreateWidget<UGGYGOSquadView>(this, SquadViewClass);
+		if (!SquadView || !SquadView->AddToPlayerScreen())
+		{
+			UE_LOG(LogGGYGOAbilitySystem, Error, TEXT("[Teams] %s 无法挂载编队界面。"), *GetPathName());
+			SquadView = nullptr;
+		}
+	}
+}
+
+void AGGYGOPlayerController::OnRep_PlayerState()
+{
+	Super::OnRep_PlayerState();
+	if (SquadView) { SquadView->ObserveSquad(); }
+}
+
 void AGGYGOPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
@@ -337,9 +374,27 @@ void AGGYGOPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	bEndingSquadSwitchInput = true;
 	ReleaseKeySettingsPage(false);
+	ReleaseSquadView();
 	SquadSwitchBoundComponent.Reset();
 	ReleaseSquadSwitchMapping();
 	Super::EndPlay(EndPlayReason);
+}
+
+void AGGYGOPlayerController::SetPawn(APawn* InPawn)
+{
+	if (InPawn != GetPawn()) { CancelSquadEditorRequest(); }
+	Super::SetPawn(InPawn);
+}
+
+void AGGYGOPlayerController::ReleaseSquadView()
+{
+	CancelSquadEditorRequest();
+	if (UGGYGOSquadView* Page = SquadView)
+	{
+		SquadView = nullptr;
+		Page->EndDraft();
+		Page->RemoveFromParent();
+	}
 }
 
 void AGGYGOPlayerController::ReleaseSquadSwitchMapping()
@@ -364,6 +419,7 @@ void AGGYGOPlayerController::HandleInputMappingsRemoving(UEnhancedPlayerInput* O
 {
 	if (!OriginalInput || SquadSwitchMappingRegistration.PlayerInput.Get() == OriginalInput)
 	{
+		ReleaseSquadView();
 		ReleaseSquadSwitchMapping();
 	}
 }
@@ -374,7 +430,8 @@ void AGGYGOPlayerController::InstallSquadSwitchInput()
 	{
 		return;
 	}
-	if (!SquadSwitchInputMapping && !SwitchToPreviousMemberAction && !SwitchToNextMemberAction)
+	if (!SquadSwitchInputMapping && !SwitchToPreviousMemberAction && !SwitchToNextMemberAction
+		&& SwitchToSlotActions.IsEmpty() && !OpenSquadAction && !SquadViewClass)
 	{
 		return; // 本 Controller 不提供换人键。
 	}
@@ -422,6 +479,25 @@ void AGGYGOPlayerController::InstallSquadSwitchInput()
 		SquadSwitchBoundComponent = EnhancedInput;
 		EnhancedInput->BindAction(SwitchToPreviousMemberAction, ETriggerEvent::Started, this, &ThisClass::Input_SwitchToPreviousMember);
 		EnhancedInput->BindAction(SwitchToNextMemberAction, ETriggerEvent::Started, this, &ThisClass::Input_SwitchToNextMember);
+		if (SwitchToSlotActions.Num() == GGYGO_MAX_SQUAD_SIZE && !SwitchToSlotActions.Contains(nullptr))
+		{
+			for (int32 Index = 0; Index < SwitchToSlotActions.Num(); ++Index)
+			{
+				EnhancedInput->BindAction(SwitchToSlotActions[Index], ETriggerEvent::Started, this, &ThisClass::RequestSquadSlot, Index);
+			}
+		}
+		else if (!SwitchToSlotActions.IsEmpty() || SquadViewClass)
+		{
+			UE_LOG(LogGGYGOAbilitySystem, Error, TEXT("[Teams] %s 按槽换人需完整配置 %d 项。"), *GetPathName(), GGYGO_MAX_SQUAD_SIZE);
+		}
+		if (OpenSquadAction && SquadViewClass)
+		{
+			EnhancedInput->BindAction(OpenSquadAction, ETriggerEvent::Started, this, &ThisClass::RequestSquadEditor);
+		}
+		else if (OpenSquadAction || SquadViewClass)
+		{
+			UE_LOG(LogGGYGOAbilitySystem, Error, TEXT("[Teams] %s 编队页或入口动作缺失。"), *GetPathName());
+		}
 	}
 	if (!bSameRegistration)
 	{
@@ -472,7 +548,7 @@ void AGGYGOPlayerController::RegisterPlayerMappableInput()
 
 void AGGYGOPlayerController::OpenKeySettings()
 {
-	if (KeySettingsPage || bOpeningKeySettings || !IsLocalController() || IsActorBeingDestroyed())
+	if (KeySettingsPage || bOpeningKeySettings || (SquadView && SquadView->IsEditingSquad()) || !IsLocalController() || IsActorBeingDestroyed())
 	{
 		return;
 	}
@@ -606,6 +682,63 @@ void AGGYGOPlayerController::ReleaseKeySettingsPage(bool bReturnToGame)
 void AGGYGOPlayerController::GGYGOOpenKeySettings()
 {
 	OpenKeySettings();
+}
+
+FText AGGYGOPlayerController::GetSquadKeyLabel(int32 SlotIndex) const
+{
+	const UInputAction* Action = SlotIndex == INDEX_NONE ? OpenSquadAction.Get()
+		: (SwitchToSlotActions.IsValidIndex(SlotIndex) ? SwitchToSlotActions[SlotIndex].Get() : nullptr);
+	const auto* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
+	if (Action && Subsystem)
+	{
+		const TArray<FKey> Keys = Subsystem->QueryKeysMappedToAction(Action);
+		if (!Keys.IsEmpty()) { return Keys[0].GetDisplayName(); }
+	}
+	return FText::GetEmpty();
+}
+
+void AGGYGOPlayerController::RequestSquadEditor()
+{
+	if (!SquadView || KeySettingsPage || SquadView->IsEditingSquad() || bEndingSquadSwitchInput) { return; }
+	// UIOnly 会让视口 Flush，正在观察移动意图的进场动作会失去原输入来源。
+	// 等当前播放所属的 GAS 激活结束，既不取消原动作，也不替它延长输入资格。
+	UGGYGOAbilitySystemComponent* ASC = GetGGYGOAbilitySystemComponent();
+	UGameplayAbility* Animating = ASC ? ASC->GetAnimatingAbility() : nullptr;
+	CancelSquadEditorRequest();
+	if (Animating && Animating->IsActive())
+	{
+		EditorWaitASC = ASC;
+		EditorWaitAbility = Animating;
+		EditorWaitHandle = ASC->AbilityEndedCallbacks.AddUObject(this, &ThisClass::CompleteSquadEditorRequest);
+		return;
+	}
+	SquadView->OnEditRequested();
+}
+
+void AGGYGOPlayerController::CompleteSquadEditorRequest(UGameplayAbility* Ended)
+{
+	if (EditorWaitAbility.Get() != Ended) { return; }
+	const bool bOriginal = EditorWaitASC.IsValid() && EditorWaitASC.Get() == GetGGYGOAbilitySystemComponent();
+	CancelSquadEditorRequest();
+	if (bOriginal) { RequestSquadEditor(); }
+}
+
+void AGGYGOPlayerController::CancelSquadEditorRequest()
+{
+	if (EditorWaitASC.IsValid()) { EditorWaitASC->AbilityEndedCallbacks.Remove(EditorWaitHandle); }
+	EditorWaitHandle.Reset();
+	EditorWaitAbility.Reset();
+	EditorWaitASC.Reset();
+}
+
+void AGGYGOPlayerController::RequestSquadSlot(int32 SlotIndex)
+{
+	const AGGYGOPlayerState* SquadOwner = GetPlayerState<AGGYGOPlayerState>();
+	UGGYGOSquadComponent* Squad = SquadOwner ? SquadOwner->GetSquadComponent() : nullptr;
+	if (Squad && IsValid(Squad->GetSlot(SlotIndex)) && Squad->GetSlot(SlotIndex) != Squad->GetActiveSlot())
+	{
+		Squad->ServerRequestSwitchToSlot(SlotIndex);
+	}
 }
 
 void AGGYGOPlayerController::Input_SwitchToPreviousMember()

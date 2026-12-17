@@ -119,6 +119,10 @@ void UGGYGOSquadComponent::ConsumeCreatedSlotResources(bool bFinalComponentDestr
 		{
 			LiveSquad->OnActiveCharacterChanged.Broadcast(nullptr);
 		}
+		if (UGGYGOSquadComponent* LiveSquad = OriginalSquad.Get())
+		{
+			LiveSquad->OnSlotsChanged.Broadcast();
+		}
 	}
 
 	// 闭包不借用 this：回调即使销毁组件，当前栈仍只处理已移出的原 Actor 身份。
@@ -475,6 +479,11 @@ bool UGGYGOSquadComponent::RegisterSlotInternal(AGGYGOCharacterSlot* Slot, APawn
 		LiveSquad->SwitchToSlot(0);
 	}
 
+	LiveSquad = OriginalSquad.Get();
+	if (LiveSquad && !LiveSquad->bSquadTerminationStarted)
+	{
+		LiveSquad->OnSlotsChanged.Broadcast();
+	}
 	// 返回接收提交结果，不因自动激活或 Possess 的结果误交回创建责任。
 	return true;
 }
@@ -972,6 +981,16 @@ void UGGYGOSquadComponent::DeactivateSlot(AGGYGOCharacterSlot* Slot)
 	// 待命位置的 ASC **不做任何处理**：冷却要继续走、Buff 要继续计时、
 	// 血量要保留。这些状态都在位置上而不在 Pawn 上，所以即便将来改成
 	// 待命时销毁 Pawn，它们同样不受影响。
+}
+
+void UGGYGOSquadComponent::OnRep_Slots()
+{
+	const TWeakObjectPtr<UGGYGOSquadComponent> Original(this);
+	OnRep_ActiveSlotIndex();
+	if (Original.IsValid() && !bSquadTerminationStarted)
+	{
+		OnSlotsChanged.Broadcast();
+	}
 }
 
 void UGGYGOSquadComponent::OnRep_ActiveSlotIndex()

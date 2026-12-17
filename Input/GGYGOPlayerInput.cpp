@@ -115,6 +115,23 @@ struct UGGYGOPlayerInput::FKeyBindingMenuObservation final
 		return KeyboardDevice;
 	}
 
+	// 连续切页时 GameOnly 只排入 Slate 操作，原视口尚未接到焦点。沿用同一键盘观察，
+	// 仅接受原菜单仍持有焦点且同一玩家、窗口和设备都连续的交接。
+	bool TransferClosingMenu(const UEnhancedInputUserSettings& InSettings, const TSharedRef<SWidget>& NewMenu)
+	{
+		const TSharedPtr<SWidget> Previous = Menu.Pin();
+		if (Phase != EPhase::Closing || Settings.Get() != &InSettings || !Previous
+			|| !GetOriginalProducer() || !IsOriginalWindowActive()
+			|| !IsConnectedInputDeviceForUser(KeyboardDevice, PlatformUser)
+			|| (!Previous->HasUserFocus(SlateUser).IsSet() && !Previous->HasUserFocusedDescendants(SlateUser)))
+		{
+			return false;
+		}
+		Menu = NewMenu;
+		Phase = EPhase::Menu;
+		return true;
+	}
+
 	void BeginClose(const SWidget& ClosingMenu)
 	{
 		if (Phase == EPhase::Menu && Menu.Pin().Get() == &ClosingMenu)
@@ -1702,6 +1719,7 @@ void UGGYGOPlayerInput::BeginKeyBindingMenuObservation(const UEnhancedInputUserS
 	if (!FSlateApplication::IsInitialized() || bInsideFlush) { return; }
 	if (KeyBindingMenuObservation)
 	{
+		if (KeyBindingMenuObservation->TransferClosingMenu(Settings, Menu)) { return; }
 		KeyBindingMenuObservation->Finish(TEXT("KeyBindingMenuFocusGap"));
 	}
 	const UGGYGOLocalPlayer* LocalPlayer = FindKeyBindingMenuLocalPlayer(Settings);

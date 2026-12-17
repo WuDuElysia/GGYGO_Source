@@ -204,6 +204,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "GGYGO|Squad")
 	float GetSwitchCooldownRemaining() const;
 
+	/** 登记、复制或清空位置后通知本地观察者，后备成员变化不冒充出战变更。 */
+	FSimpleMulticastDelegate OnSlotsChanged;
+
 	/** 出战角色变更时广播。UI 与相机据此更新。 */
 	UPROPERTY(BlueprintAssignable, Category = "GGYGO|Squad")
 	FGGYGOActiveCharacterChanged OnActiveCharacterChanged;
@@ -220,6 +223,9 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void OnComponentDestroyed(bool bDestroyingHierarchy) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	UFUNCTION()
+	void OnRep_Slots();
 
 	/** 出战序号复制到达。客户端据此更新表现。 */
 	UFUNCTION()
@@ -262,7 +268,7 @@ protected:
 	 * 用 TObjectPtr 持强引用：位置不在任何 Controller 名下，
 	 * 弱引用会让它们被 GC 回收。
 	 */
-	UPROPERTY(Replicated)
+	UPROPERTY(ReplicatedUsing = OnRep_Slots)
 	TArray<TObjectPtr<AGGYGOCharacterSlot>> Slots;
 
 	/**

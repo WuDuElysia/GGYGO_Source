@@ -61,6 +61,9 @@ public:
 	 */
 	void InitializeForPawnData(const UGGYGOPawnData* InPawnData);
 
+	/** 远端位置的角色定义复制到达，供显示层补齐姓名。 */
+	FSimpleMulticastDelegate OnPawnDataReceived;
+
 	/** 本位置装的角色定义。未初始化时为 nullptr。 */
 	UFUNCTION(BlueprintPure, Category = "GGYGO|Squad")
 	const UGGYGOPawnData* GetPawnData() const { return PawnData; }
